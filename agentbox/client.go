@@ -325,11 +325,23 @@ func (c *Client) Health() map[string]any {
 }
 
 // Eligibility describes the organization's available runtimes and data
-// centers, from GET /eligibility.
+// centers, from GET /eligibility. DataCenters is the response's top-level
+// list, the container runtime's entitlement. A runtime's own data centers are
+// in Runtimes: an Agent with Runtime "sandbox" is created in one of
+// Runtimes["sandbox"].DataCenters.
 type Eligibility struct {
 	Eligible    bool
 	DataCenters []string
+	Runtimes    map[string]RuntimeEligibility
 	Data        map[string]any
+}
+
+// RuntimeEligibility is one entry of the eligibility response's runtimes:
+// whether the runtime is available to the organization, and the data
+// centers it launches in. DataCenters is nil when the service lists none.
+type RuntimeEligibility struct {
+	Available   bool
+	DataCenters []string
 }
 
 // Eligibility returns the organization's container-launch entitlement.
@@ -340,18 +352,33 @@ func (c *Client) Eligibility(ctx context.Context) (*Eligibility, error) {
 	}
 
 	eligible, _ := payload["eligible"].(bool)
-	var dataCenters []string
-	if v, ok := payload["dataCenters"].([]any); ok {
-		dataCenters = toStringSlice(v)
-	} else if v, ok := payload["data_centers"].([]any); ok {
-		dataCenters = toStringSlice(v)
+	runtimes := map[string]RuntimeEligibility{}
+	if raw, ok := payload["runtimes"].(map[string]any); ok {
+		for name, value := range raw {
+			entry, _ := value.(map[string]any)
+			available, _ := entry["available"].(bool)
+			runtimes[name] = RuntimeEligibility{Available: available, DataCenters: dataCentersField(entry)}
+		}
 	}
 
 	return &Eligibility{
 		Eligible:    eligible,
-		DataCenters: dataCenters,
+		DataCenters: dataCentersField(payload),
+		Runtimes:    runtimes,
 		Data:        payload,
 	}, nil
+}
+
+// dataCentersField reads dataCenters (or data_centers) from an eligibility
+// object.
+func dataCentersField(m map[string]any) []string {
+	if v, ok := m["dataCenters"].([]any); ok {
+		return toStringSlice(v)
+	}
+	if v, ok := m["data_centers"].([]any); ok {
+		return toStringSlice(v)
+	}
+	return nil
 }
 
 func toStringSlice(values []any) []string {
