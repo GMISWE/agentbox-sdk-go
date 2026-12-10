@@ -51,11 +51,11 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("eligibility: %w", err)
 	}
-	available, dataCenters := sandboxEligibility(eligibility)
-	if !available || !slices.Contains(dataCenters, idc) {
-		return fmt.Errorf("eligibility: sandbox not enabled for %s (available=%v, data centers=%v)", idc, available, dataCenters)
+	sandboxRuntime := eligibility.Runtimes["sandbox"]
+	if !sandboxRuntime.Available || !slices.Contains(sandboxRuntime.DataCenters, idc) {
+		return fmt.Errorf("eligibility: sandbox not enabled for %s (available=%v, data centers=%v)", idc, sandboxRuntime.Available, sandboxRuntime.DataCenters)
 	}
-	fmt.Println("PASS eligibility, sandbox data centers:", dataCenters)
+	fmt.Println("PASS eligibility, sandbox data centers:", sandboxRuntime.DataCenters)
 
 	// 2. Register an Agent and wait for its template.
 	cfg := exampleutil.Config{Idc: idc, InstanceType: instanceType, Image: exampleutil.DefaultImage}
@@ -82,19 +82,6 @@ func run(ctx context.Context) error {
 	fmt.Println("PASS sandbox running:", sandbox.ID())
 	fmt.Println("note: without credit, billing stops this sandbox within seconds; that is expected")
 	return nil
-}
-
-// sandboxEligibility reads runtimes.sandbox from the eligibility response.
-func sandboxEligibility(e *agentbox.Eligibility) (bool, []string) {
-	runtimes, _ := e.Data["runtimes"].(map[string]any)
-	sandbox, _ := runtimes["sandbox"].(map[string]any)
-	available, _ := sandbox["available"].(bool)
-	var dataCenters []string
-	list, _ := sandbox["dataCenters"].([]any)
-	for _, dc := range list {
-		dataCenters = append(dataCenters, fmt.Sprint(dc))
-	}
-	return available, dataCenters
 }
 
 func envOr(key, fallback string) string {

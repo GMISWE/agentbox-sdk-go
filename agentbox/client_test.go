@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -66,5 +67,30 @@ func TestErrorHelpersUnwrapWrappedAPIError(t *testing.T) {
 	}
 	if IsNotFoundError(wrapped) {
 		t.Fatal("unexpected match")
+	}
+}
+
+// The body production returns: the top-level dataCenters is the container
+// entitlement, and the sandbox runtime launches in a different data center.
+// Creating a sandbox Agent in the top-level one is refused with 422.
+func TestEligibilityKeepsEachRuntimesDataCenters(t *testing.T) {
+	body := `{"eligible":true,"dataCenters":["us-central-iowa1"],"runtimes":{"container":{"available":true},"sandbox":{"available":true,"dataCenters":["us-central-iowa16"]}}}`
+	transport := func(context.Context, string, string, http.Header, []byte) (*RawResponse, error) {
+		return &RawResponse{StatusCode: 200, Body: []byte(body)}, nil
+	}
+	client, err := NewClient(WithAPIKey("test-key"), WithTransport(transport))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.Eligibility(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]RuntimeEligibility{
+		"container": {Available: true},
+		"sandbox":   {Available: true, DataCenters: []string{"us-central-iowa16"}},
+	}
+	if !got.Eligible || !reflect.DeepEqual(got.DataCenters, []string{"us-central-iowa1"}) || !reflect.DeepEqual(got.Runtimes, want) {
+		t.Fatalf("Eligibility = %+v; want Runtimes %+v", got, want)
 	}
 }

@@ -57,6 +57,17 @@ map[string]any{"status": "ok", "baseUrl": "...", "authenticated": true}
 
 Returns the organization's available runtimes and data centers.
 
+| Field | Value |
+|---|---|
+| `Eligible` | Whether the organization may launch at all |
+| `DataCenters` | The top-level `dataCenters`: the container runtime's entitlement |
+| `Runtimes` | `map[string]RuntimeEligibility` from `runtimes`, keyed by runtime (`container`, `sandbox`); each has `Available` and its own `DataCenters` (nil when the service lists none) |
+| `Data` | The raw response |
+
+Create a sandbox Agent in one of `Runtimes["sandbox"].DataCenters`. The
+top-level `DataCenters` can name a data center with no sandbox route, and an
+Agent created there is refused with 422 (`upstream_invalid_request`).
+
 ### Environment variables
 
 | Variable | Used by |
@@ -809,7 +820,7 @@ Snapshot, SnapshotCollection, CreateSnapshotParams, SnapshotDeletion,
     WaitUntilReadyParams
 Execution, FileDownload, MetricSeries, MetricsBatch
 Idc, IdcCollection, Product, ProductCollection, ProductListParams
-Eligibility, Page[T]
+Eligibility, RuntimeEligibility, Page[T]
 StreamEvent, Stream
 TransportError, SandboxFailed, SandboxWaitTimeout, SnapshotFailed,
     SnapshotWaitTimeout

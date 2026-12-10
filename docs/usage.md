@@ -513,7 +513,8 @@ including for a successful build.
 
 ```go
 entitlement, err := client.Eligibility(ctx)
-fmt.Println(entitlement.Eligible, entitlement.DataCenters)
+sandbox := entitlement.Runtimes["sandbox"]
+fmt.Println(entitlement.Eligible, sandbox.Available, sandbox.DataCenters)
 
 batch, err := sandbox.Metrics(ctx, agentbox.MetricsParams{Start: start, End: end, Kinds: []string{"cpu", "memory"}})
 switch {
