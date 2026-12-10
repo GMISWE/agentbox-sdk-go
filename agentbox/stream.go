@@ -19,14 +19,16 @@ type StreamEvent struct {
 type Stream struct {
 	raw *RawStream
 	err error
+
+	// The event being read. A heartbeat returned between its lines leaves
+	// it in place for the next call.
+	eventName string
+	dataLines []string
 }
 
 // Next advances to the next event, returning false when the stream ends
 // (either cleanly or due to an error retrievable via Err).
 func (s *Stream) Next() (StreamEvent, bool) {
-	eventName := ""
-	var dataLines []string
-
 	for s.raw.Lines.Scan() {
 		line := s.raw.Lines.Text()
 		line = strings.TrimSuffix(line, "\r")
@@ -39,14 +41,15 @@ func (s *Stream) Next() (StreamEvent, bool) {
 				Raw:   line,
 			}, true
 		case line == "":
-			if eventName == "" && len(dataLines) == 0 {
+			if s.eventName == "" && len(s.dataLines) == 0 {
 				continue
 			}
-			rawData := strings.Join(dataLines, "\n")
+			rawData := strings.Join(s.dataLines, "\n")
 			event := StreamEvent{
-				Event: eventName,
+				Event: s.eventName,
 				Raw:   rawData,
 			}
+			s.eventName, s.dataLines = "", nil
 			if event.Event == "" {
 				event.Event = "message"
 			}
@@ -60,9 +63,9 @@ func (s *Stream) Next() (StreamEvent, bool) {
 			}
 			return event, true
 		case strings.HasPrefix(line, "event:"):
-			eventName = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+			s.eventName = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
 		case strings.HasPrefix(line, "data:"):
-			dataLines = append(dataLines, strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+			s.dataLines = append(s.dataLines, strings.TrimSpace(strings.TrimPrefix(line, "data:")))
 		}
 	}
 
