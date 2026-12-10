@@ -328,6 +328,9 @@ Pull with `stream.Next() (StreamEvent, bool)`; check `stream.Err()` after
 | `Data` | JSON-decoded `data` when it parses, otherwise the raw string; for a heartbeat, the comment text |
 | `Raw` | The `data` text (multiple `data:` lines joined by `\n`); for a heartbeat, the full `:` line |
 
+A heartbeat that arrives between the lines of an event is returned on its own,
+and the event is returned whole after it.
+
 Lines are limited to 1 MiB. `stream.Err()` returns a `*TransportError` (wrapping
 the cause) when reading fails. Context cancellation or deadline errors and
 `bufio.ErrTooLong` (an oversize line) are returned unwrapped. 3xx/4xx/5xx

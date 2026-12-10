@@ -341,6 +341,38 @@ func TestStreamConnectionResetIsTransportError(t *testing.T) {
 	}
 }
 
+// A ":" comment between the lines of one event is returned as a heartbeat and
+// the event goes on: its name and earlier data lines are not dropped.
+func TestStreamHeartbeatInsideAnEventKeepsTheEvent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("event: status\ndata: {\"status\":\n: keepalive\ndata: \"running\"}\n\n"))
+	}))
+	defer srv.Close()
+
+	c := newTestClient(t, srv.URL)
+	s, err := c.stream(context.Background(), "/tasks/t/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	var got []string
+	for {
+		ev, ok := s.Next()
+		if !ok {
+			break
+		}
+		got = append(got, fmt.Sprintf("%s %q %v", ev.Event, ev.Raw, ev.Data))
+	}
+	want := []string{
+		`heartbeat ": keepalive" keepalive`,
+		`status "{\"status\":\n\"running\"}" map[status:running]`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") || s.Err() != nil {
+		t.Fatalf("events = %q, Err = %v; want %q", got, s.Err(), want)
+	}
+}
+
 func TestStreamContextCancelStaysUnwrapped(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
