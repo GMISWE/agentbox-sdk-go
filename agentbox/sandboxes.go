@@ -365,10 +365,10 @@ func (sc *SandboxCollection) launch(ctx context.Context, slug string, params Lau
 
 	body := compact(map[string]any{
 		"idc_name":         nonEmptyString(idcName),
-		"instance_type":    params.InstanceType,
+		"instance_type":    nonEmptyString(params.InstanceType),
 		"env":              envOrNil(params.Env),
 		"display_name":     nonEmptyString(params.DisplayName),
-		"assign_public_ip": params.AssignPublicIP,
+		"assign_public_ip": boolOrNil(params.AssignPublicIP),
 		"ports":            portsOrNil(params.Ports),
 		"storages":         storagesOrNil(params.Storages),
 		"template_id":      nonEmptyString(templateID),

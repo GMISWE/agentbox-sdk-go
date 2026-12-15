@@ -226,19 +226,19 @@ func (a *AgentCollection) Create(ctx context.Context, params AgentCreateParams) 
 
 	body := compact(map[string]any{
 		"title":                    params.Title,
-		"image_url":                params.ImageURL,
-		"idc":                      params.Idc,
+		"image_url":                nonEmptyString(params.ImageURL),
+		"idc":                      nonEmptyString(params.Idc),
 		"env":                      envOrNil(params.Env),
 		"ports":                    portsOrNil(params.Ports),
-		"deployment_type":          deploymentType,
-		"instance_type":            params.InstanceType,
-		"assign_public_ip":         params.AssignPublicIP,
+		"deployment_type":          nonEmptyString(deploymentType),
+		"instance_type":            nonEmptyString(params.InstanceType),
+		"assign_public_ip":         boolOrNil(params.AssignPublicIP),
 		"image_credential":         mapOrNil(params.ImageCredential),
-		"short_desc":               params.ShortDesc,
-		"share_storage_mount_path": params.ShareStorageMountPath,
-		"clone_source_id":          params.CloneSourceID,
-		"runtime":                  params.Runtime,
-		"start_cmd":                params.StartCmd,
+		"short_desc":               nonEmptyString(params.ShortDesc),
+		"share_storage_mount_path": nonEmptyString(params.ShareStorageMountPath),
+		"clone_source_id":          nonEmptyString(params.CloneSourceID),
+		"runtime":                  nonEmptyString(params.Runtime),
+		"start_cmd":                nonEmptyString(params.StartCmd),
 	})
 
 	var payload map[string]any
@@ -324,6 +324,13 @@ func intField(data map[string]any, key string) int {
 func sliceField(data map[string]any, key string) []any {
 	v, _ := data[key].([]any)
 	return v
+}
+
+func boolOrNil(v *bool) any {
+	if v == nil {
+		return nil
+	}
+	return *v
 }
 
 func envOrNil(env []map[string]any) any {
