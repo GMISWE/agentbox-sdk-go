@@ -111,43 +111,28 @@ type WaitUntilReadyParams struct {
 // WaitUntilReady polls until the Snapshot's status becomes "ready". It
 // returns *SnapshotFailed if the status reaches error, deleting or
 // delete_failed, or *SnapshotWaitTimeout if the timeout elapses first. It
-// needs AgentSlug, like Refresh.
+// needs AgentSlug, like Refresh. Canceling ctx interrupts polling and returns
+// ctx.Err().
 func (s *Snapshot) WaitUntilReady(ctx context.Context, params WaitUntilReadyParams) error {
-	timeout := params.Timeout
-	if timeout == 0 {
-		timeout = DefaultWaitTimeout
-	}
-	pollInterval := params.PollInterval
-	if pollInterval == 0 {
-		pollInterval = 2 * time.Second
-	}
-
-	deadline := time.Now().Add(timeout)
-	if err := s.Refresh(ctx); err != nil {
-		return err
-	}
-	for {
-		status := s.Status()
-		if status == snapshotReadyStatus {
-			return nil
+	poll := func(ctx context.Context) (bool, error) {
+		if err := s.Refresh(ctx); err != nil {
+			return false, err
 		}
+		status := s.Status()
 		if snapshotWaitFailureStatuses[status] {
 			message := s.StatusReason()
 			if message == "" {
 				message = fmt.Sprintf("snapshot %s reached status %s", s.ID(), status)
 			}
-			return &SnapshotFailed{Status: status, Message: message}
+			return false, &SnapshotFailed{Status: status, Message: message}
 		}
-		if !time.Now().Before(deadline) {
-			return &SnapshotWaitTimeout{
-				Message: fmt.Sprintf("snapshot %s still %q after %s", s.ID(), status, timeout),
-			}
-		}
-		s.client.sleep(pollInterval)
-		if err := s.Refresh(ctx); err != nil {
-			return err
-		}
+		return status == snapshotReadyStatus, nil
 	}
+	return s.client.waitUntil(ctx, params.Timeout, params.PollInterval, poll, func(timeout time.Duration) error {
+		return &SnapshotWaitTimeout{
+			Message: fmt.Sprintf("snapshot %s still %q after %s", s.ID(), s.Status(), timeout),
+		}
+	})
 }
 
 // Rename renames the Snapshot. name is 1..255 characters. Only a settled

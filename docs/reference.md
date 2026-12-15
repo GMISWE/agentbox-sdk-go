@@ -21,7 +21,7 @@ func NewClient(opts ...Option) (*Client, error)
 | `WithHTTPClient(c)` | internal default | Overrides the `*http.Client` used by the default request transport (not streams). See redirect policy below |
 | `WithTransport(t)` | internal default | Overrides the request/response transport (for testing) |
 | `WithStreamTransport(t)` | internal default | Overrides the streaming transport (for testing) |
-| `WithSleep(f)` | `time.Sleep` | Overrides the sleep function used by `WaitUntilRunning` polling |
+| `WithSleep(f)` | context-aware timer | Replaces the delay between polls in both wait methods for testing; the hook should not block |
 | `WithShellDialer(d)` | internal default | **Beta**: overrides the shell WebSocket dialer (for testing); the shell API may change in a later release |
 
 `NewClient` trims whitespace from the API key and a trailing `/` from the base
@@ -40,7 +40,10 @@ not follow, whose `Location` is not readable; this also applies to a custom
 never a success.
 
 `DefaultBaseURL` is `https://api.gmi-serving.com/v1/agents`.
-`DefaultWaitTimeout` is `300 * time.Second` (`Sandbox.WaitUntilRunning`).
+`DefaultWaitTimeout` is `300 * time.Second` for `Sandbox.WaitUntilRunning`
+and `Snapshot.WaitUntilReady`. The timeout includes refresh requests and
+the delays between them. If the caller's context ends first, both methods
+return `ctx.Err()` instead of an SDK timeout.
 
 Collections on the client: `Agents`, `Sandboxes`, `Snapshots`, `Idcs`, `Products`.
 Also `client.Eligibility(ctx)`.

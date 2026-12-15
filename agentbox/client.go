@@ -20,7 +20,7 @@ import (
 // /deployments and /tasks are joined onto this URL.
 const DefaultBaseURL = "https://api.gmi-serving.com/v1/agents"
 
-// DefaultWaitTimeout is the default timeout for Sandbox.WaitUntilRunning.
+// DefaultWaitTimeout is the default timeout for Sandbox.WaitUntilRunning and Snapshot.WaitUntilReady.
 const DefaultWaitTimeout = 300 * time.Second
 
 // Version is the SDK version.
@@ -99,8 +99,8 @@ func WithShellDialer(dialer ShellDialer) Option {
 	return func(c *Client) { c.shellDialer = dialer }
 }
 
-// WithSleep overrides the sleep function used by WaitUntilRunning polling
-// (for testing).
+// WithSleep replaces the delay between polls in WaitUntilRunning and
+// WaitUntilReady for testing. The hook runs synchronously and should not block.
 func WithSleep(sleep func(time.Duration)) Option {
 	return func(c *Client) { c.sleep = sleep }
 }
@@ -133,7 +133,6 @@ func NewClient(opts ...Option) (*Client, error) {
 		APIKey:  defaultAPIKey(),
 		BaseURL: defaultBaseURL(),
 		timeout: 30 * time.Second,
-		sleep:   time.Sleep,
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -313,6 +312,49 @@ func (c *Client) stream(ctx context.Context, path string) (*Stream, error) {
 		return nil, errorFromBody(raw.StatusCode, body)
 	}
 	return &Stream{raw: raw}, nil
+}
+
+// waitUntil applies one deadline to both the refresh requests and the delays
+// between them. Only the SDK's own timeout becomes a resource-specific error.
+func (c *Client) waitUntil(ctx context.Context, timeout, interval time.Duration,
+	poll func(context.Context) (bool, error), timeoutError func(time.Duration) error,
+) error {
+	if timeout == 0 {
+		timeout = DefaultWaitTimeout
+	}
+	if interval == 0 {
+		interval = 2 * time.Second
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	deadline, _ := waitCtx.Deadline()
+
+	for waitCtx.Err() == nil {
+		ready, err := poll(waitCtx)
+		if waitCtx.Err() != nil {
+			break
+		}
+		if ready || err != nil {
+			return err
+		}
+
+		remaining := time.Until(deadline)
+		switch {
+		case c.sleep != nil:
+			c.sleep(min(interval, remaining))
+		case interval >= remaining:
+			<-waitCtx.Done()
+		default:
+			select {
+			case <-waitCtx.Done():
+			case <-time.After(interval):
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return timeoutError(timeout)
 }
 
 // Health returns local client configuration.

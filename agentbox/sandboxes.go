@@ -314,43 +314,27 @@ type WaitUntilRunningParams struct {
 // WaitUntilRunning polls until the Sandbox's status becomes "running". It
 // returns *SandboxFailed if the status reaches a terminal non-running state
 // (error, deleted, stopped, stopping), or *SandboxWaitTimeout if the timeout
-// elapses first.
+// elapses first. Canceling ctx interrupts polling and returns ctx.Err().
 func (s *Sandbox) WaitUntilRunning(ctx context.Context, params WaitUntilRunningParams) error {
-	timeout := params.Timeout
-	if timeout == 0 {
-		timeout = DefaultWaitTimeout
-	}
-	pollInterval := params.PollInterval
-	if pollInterval == 0 {
-		pollInterval = 2 * time.Second
-	}
-
-	deadline := time.Now().Add(timeout)
-	if err := s.Refresh(ctx); err != nil {
-		return err
-	}
-	for {
-		status := s.Status()
-		if status == runningStatus {
-			return nil
+	poll := func(ctx context.Context) (bool, error) {
+		if err := s.Refresh(ctx); err != nil {
+			return false, err
 		}
+		status := s.Status()
 		if waitFailureStatuses[status] {
 			message := s.LastError()
 			if message == "" {
 				message = fmt.Sprintf("sandbox %s reached status %s", s.ID(), status)
 			}
-			return &SandboxFailed{Status: status, Message: message}
+			return false, &SandboxFailed{Status: status, Message: message}
 		}
-		if time.Now().After(deadline) || time.Now().Equal(deadline) {
-			return &SandboxWaitTimeout{
-				Message: fmt.Sprintf("sandbox %s still %q after %s", s.ID(), status, timeout),
-			}
-		}
-		s.client.sleep(pollInterval)
-		if err := s.Refresh(ctx); err != nil {
-			return err
-		}
+		return status == runningStatus, nil
 	}
+	return s.client.waitUntil(ctx, params.Timeout, params.PollInterval, poll, func(timeout time.Duration) error {
+		return &SandboxWaitTimeout{
+			Message: fmt.Sprintf("sandbox %s still %q after %s", s.ID(), s.Status(), timeout),
+		}
+	})
 }
 
 // SandboxCollection provides operations on Sandboxes (client.Sandboxes).
