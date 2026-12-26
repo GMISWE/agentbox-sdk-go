@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -734,14 +735,10 @@ func (sc *SandboxCollection) DownloadFile(ctx context.Context, sandboxID, sandbo
 		return nil, err
 	}
 
-	filename := ""
-	for part := range strings.SplitSeq(resp.Header.Get("Content-Disposition"), ";") {
-		key, value, found := strings.Cut(strings.TrimSpace(part), "=")
-		if found && strings.EqualFold(strings.TrimSpace(key), "filename") {
-			filename = strings.Trim(strings.TrimSpace(value), `"`)
-			break
-		}
-	}
+	// ParseMediaType handles quoted strings and decodes filename* (RFC 5987),
+	// which it returns as "filename" in preference to the plain parameter.
+	_, params, _ := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+	filename := params["filename"]
 	if filename == "" {
 		filename = path.Base(sandboxPath)
 	}
