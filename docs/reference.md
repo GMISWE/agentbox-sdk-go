@@ -362,7 +362,9 @@ param `path`, form field `file`. `filename` defaults to
 #### `DownloadFile(ctx, sandboxID, sandboxPath string) (*FileDownload, error)`
 
 Downloads a file from an absolute Sandbox path (query param `path`).
-`Filename` comes from `Content-Disposition`, else `path.Base(sandboxPath)`.
+`Filename` comes from `Content-Disposition` (`filename*` is preferred over
+`filename`), else `path.Base(sandboxPath)`, also when the header cannot be
+parsed.
 
 Both `UploadFile` and `DownloadFile` validate the path first: it is
 percent-decoded, an invalid escape is rejected, and the decoded path must be

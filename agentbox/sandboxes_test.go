@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 )
@@ -241,6 +242,42 @@ func TestSandboxPause(t *testing.T) {
 	}
 }
 
+func TestDownloadFileFilenameFromContentDisposition(t *testing.T) {
+	tests := []struct {
+		name        string
+		disposition string
+		want        string
+	}{
+		{"token", `attachment; filename=report.csv`, "report.csv"},
+		{"quoted with semicolon", `attachment; filename="report;v2.csv"`, "report;v2.csv"},
+		{"quoted with escaped quote", `attachment; filename="say \"hi\".txt"`, `say "hi".txt`},
+		{"extended preferred over fallback", `attachment; filename="resume.pdf"; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf`, "résumé.pdf"},
+		{"extended only", `attachment; filename*=UTF-8''%E2%82%AC%20rates.txt`, "€ rates.txt"},
+		{"no header", "", "download.bin"},
+		{"no filename parameter", "inline", "download.bin"},
+		{"unparseable header", `attachment; filename="unterminated`, "download.bin"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.disposition != "" {
+					w.Header().Set("Content-Disposition", tc.disposition)
+				}
+				_, _ = w.Write([]byte("content"))
+			}))
+			defer srv.Close()
+
+			client := newTestClient(t, srv.URL)
+			download, err := client.Sandboxes.DownloadFile(context.Background(), "task-1", "/home/user/download.bin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if download.Filename != tc.want || string(download.Content) != "content" {
+				t.Fatalf("Filename = %q, Content = %q; want %q, %q", download.Filename, download.Content, tc.want, "content")
+			}
+		})
+	}
+}
 func hasSuffix(rawURL, suffix string) bool {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
