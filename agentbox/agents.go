@@ -3,7 +3,9 @@ package agentbox
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 )
 
 // Agent represents a registered AgentBox template. Registering an Agent
@@ -38,7 +40,15 @@ func (a *Agent) TemplateBuildStatus() string { return stringField(a.Data, "templ
 func (a *Agent) TemplateBuildError() string { return stringField(a.Data, "template_build_error") }
 
 // Env is a copy of the Agent's environment-variable definitions.
-func (a *Agent) Env() []any { return sliceField(a.Data, "env") }
+func (a *Agent) Env() []any {
+	env := slices.Clone(sliceField(a.Data, "env"))
+	for i, value := range env {
+		if definition, ok := value.(map[string]any); ok {
+			env[i] = maps.Clone(definition)
+		}
+	}
+	return env
+}
 
 // Revision is the Agent's revision number.
 func (a *Agent) Revision() int { return intField(a.Data, "revision") }
