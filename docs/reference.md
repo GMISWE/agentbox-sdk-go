@@ -767,7 +767,9 @@ versions 413, 415, 416 and 499 were `ErrorKindGeneric`.
 The `Is*Error` helpers use `errors.As`, so they also match an `*APIError`
 wrapped with `fmt.Errorf("...: %w", err)`.
 
-`APIError` fields: `Kind`, `StatusCode`, `Message`, `Code`, `Details`. The
+`APIError` fields: `Kind`, `StatusCode`, `Message`, `Code`, `Details`,
+`RequestID`, `TraceID`. `RequestID` and `TraceID` come from `request_id` and
+`trace_id` when the body has them; include them when you report a problem. The
 gateway body is `{"error": "<code>", "message": "<text>", ...}`:
 
 | Body | `Code` | `Message` |

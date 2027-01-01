@@ -1,6 +1,11 @@
 package agentbox
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+)
 
 func TestErrorFromResponseCodeAndMessage(t *testing.T) {
 	cases := []struct {
@@ -69,5 +74,25 @@ func TestErrorFromBodyNonJSON(t *testing.T) {
 				t.Fatalf("got %+v", apiErr)
 			}
 		})
+	}
+}
+
+func TestAPIErrorKeepsRequestAndTraceID(t *testing.T) {
+	client, err := NewClient(WithAPIKey("k"), WithTransport(func(context.Context, string, string, http.Header, []byte) (*RawResponse, error) {
+		return &RawResponse{StatusCode: 500, Body: []byte(`{"error":"internal","message":"boom","request_id":"req_1","trace_id":"tr_1"}`)}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.Agents.Get(context.Background(), "a")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("not an *APIError: %v", err)
+	}
+	if apiErr.RequestID != "req_1" || apiErr.TraceID != "tr_1" {
+		t.Fatalf("RequestID=%q TraceID=%q", apiErr.RequestID, apiErr.TraceID)
+	}
+	if got := err.Error(); got != "agentbox: internal: boom (status=500)" {
+		t.Fatalf("Error() = %q", got)
 	}
 }

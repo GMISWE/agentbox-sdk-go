@@ -81,13 +81,16 @@ const (
 // APIError means the server rejected a request. Kind distinguishes the
 // specific status-derived variant (see the Is*Error helpers below). Code is
 // the gateway's machine-readable error value (for example
-// snapshot_not_ready) and Message is its human-readable text.
+// snapshot_not_ready) and Message is its human-readable text. RequestID and
+// TraceID are the body's request_id and trace_id, empty when absent.
 type APIError struct {
 	Kind       ErrorKind
 	StatusCode int
 	Message    string
 	Code       string
 	Details    map[string]any
+	RequestID  string
+	TraceID    string
 }
 
 func (e *APIError) Error() string {
@@ -215,7 +218,7 @@ func errorFromBody(statusCode int, body []byte) error {
 // other value types are ignored.
 func errorFromResponse(statusCode int, payload any) error {
 	message := "Request failed"
-	var code string
+	var code, requestID, traceID string
 	var details map[string]any
 
 	if m, ok := payload.(map[string]any); ok {
@@ -235,6 +238,8 @@ func errorFromResponse(statusCode int, payload any) error {
 		if v, ok := m["details"].(map[string]any); ok {
 			details = v
 		}
+		requestID, _ = m["request_id"].(string)
+		traceID, _ = m["trace_id"].(string)
 	}
 
 	return &APIError{
@@ -243,6 +248,8 @@ func errorFromResponse(statusCode int, payload any) error {
 		Message:    message,
 		Code:       code,
 		Details:    details,
+		RequestID:  requestID,
+		TraceID:    traceID,
 	}
 }
 
